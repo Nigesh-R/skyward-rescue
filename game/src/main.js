@@ -12,7 +12,7 @@ function panel(){
   el('eyebrow').textContent=menu?'FIELD OPERATIONS   /   MORROW BASIN':end?'AFTER FLIGHT REPORT':help?'KESTREL 04   /   PILOT HANDBOOK':'FLIGHT HOLD';
   el('title').textContent=menu?'Skyward Rescue':end?s.result:help?'Flight controls':'Sortie paused';
   el('description').textContent=menu?'A distress signal echoes across Glasswater Lake. Fly the narrows, drop a medical kit and bring your crew home. Choose your point of departure.':end?
-    (s.result==='Crew recovered'?'Touchdown '+Math.round(s.touchdownSpeed*1.944)+' kt · '+s.touchdownSink.toFixed(1)+' m/s sink\n':'')+'Sortie score '+s.score+'  ·  Best '+best+'\nFuel remaining '+Math.round(s.fuel)+'%  ·  Airframe '+Math.round(100-s.damage)+'%':help?
+    (s.result==='Crew recovered'?'Landing grade '+s.landingGrade+' · '+Math.round(s.touchdownSpeed*1.944)+' kt · '+s.touchdownSink.toFixed(1)+' m/s sink · '+s.landingDrift.toFixed(1)+' m/s drift\n':'')+'Sortie score '+s.score+'  ·  Best '+best+'\nFuel remaining '+Math.round(s.fuel)+'%  ·  Airframe '+Math.round(100-s.damage)+'%':help?
     'S / ↓ pull up    ·    W / ↑ nose down\nA / D or ← / → bank    ·    Q / E yaw\nShift / Ctrl or + / − adjust throttle\nDrag to steer    ·    Scroll to adjust throttle\nSpace or double click releases supplies\nC camera    ·    P pause    ·    R dispatch again':'Your aircraft and mission clock are on hold.';
   el('choices').replaceChildren();
   if(menu)names.forEach((n,j)=>{const b=document.createElement('button');b.className='choice'+(j===sortie?' selected':'');b.textContent=n;b.onclick=()=>{sortie=j;s=dispatch(j);panel();};el('choices').append(b);});
@@ -47,6 +47,8 @@ function hud(){if(cockpit)gauges(s);
   const bearing=Math.atan2(g.x-s.x,g.z-s.z)-s.heading;
   el('area').textContent=g.area;el('range').textContent=(Math.hypot(s.x-g.x,s.z-g.z)/1000).toFixed(2)+' KM  '+(Math.cos(bearing)<0?'TURN BACK':Math.sin(bearing)>.1?'↗':Math.sin(bearing)<-.1?'↖':'↑');
   el('speed').textContent=Math.round(s.speed*1.944);el('alt').textContent=Math.round(s.y*3.281);el('power').textContent=Math.round(s.throttle*100);
+  const cross=s.wind.east*Math.cos(s.heading)-s.wind.north*Math.sin(s.heading);
+  el('wind').textContent='X-WIND '+(cross>=0?'→ ':'← ')+Math.abs(cross*1.944).toFixed(0)+' KT';
   el('fuel').textContent=Math.ceil(s.fuel)+'%';el('hull').textContent=Math.round(100-s.damage)+'%';el('score').textContent=String(s.score).padStart(5,'0')+' PTS';
   el('notice').textContent=mode==='fly'?(s.noticeTime?s.notice:s.speed<35?'STALL · Increase power':s.leg===1&&Math.hypot(s.x-g.x,s.z-g.z,s.y-g.y)<g.radius?'DROP NOW · Space':''):'';
 }

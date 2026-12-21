@@ -22,3 +22,5 @@ Serve `game/` locally with any static server, or run `node serve.ts` with Node 2
 The runway threshold is at 177 ft above sea level. On final, reduce throttle early, cross the threshold below 87 kt and settle gently, with wings level and a sink rate under 4 m/s.
 
 Run `MAKEFUN_OUTPUT_DIR=../out node main.ts` from the repository to build the competition dossier.
+
+Wind shifts through the valley. The X-WIND instrument shows the direction and strength of lateral drift relative to the aircraft. Use rudder and bank to stay on the runway centerline. Landing grades A–D reward a gentle sink rate, centered touchdown, level wings, low lateral drift and an airspeed near 76 kt.
