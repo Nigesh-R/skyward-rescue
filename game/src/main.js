@@ -1,134 +1,65 @@
-// Boot and the one loop: input is read every frame, the world advances in fixed 1/60 s steps
-// (several in a slow frame, none in a fast one), and the renderer paints what is there. The game
-// moves between four screens: title, play, paused and game over.
-//
-// ?seed=N fixes the falling pattern. ?shot=start|play|end (with &seed=N) stages that scene
-// instead of running the loop, paints it twice and sets window.__shotReady for a screenshot.
-import { BEST_KEY, LIVES, STEP } from './config.js';
-import { createRandom } from './random.js';
-import { createWorld, EVENT_HIT, EVENT_OVER } from './world.js';
-import { ACTION_CONFIRM, ACTION_PAUSE, createInput } from './input.js';
-import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
-import { stageShot } from './shots.js';
-
-/** The longest frame the loop catches up on; a longer stall (a hidden tab) is dropped, not replayed. */
-const MAX_FRAME = 0.25;
-
-const params = new URLSearchParams(window.location.search);
-const shot = params.get('shot');
-const seedParam = Number.parseInt(params.get('seed') ?? '', 10);
-const seed = Number.isInteger(seedParam) ? seedParam : Math.floor(Math.random() * 4294967296);
-
-const canvas = document.getElementById('game');
-const status = document.getElementById('status');
-const world = createWorld(createRandom(seed));
-const renderer = createRenderer(canvas);
-
-function readBest() {
-  try {
-    return Number.parseInt(window.localStorage.getItem(BEST_KEY) ?? '0', 10) || 0;
-  } catch {
-    return 0;
-  }
+import {flightInstruments} from './instruments.js';
+import {dispatch,advance,legs,clamp} from './flight.js';
+import {flightControls} from './input.js';
+import {basinRenderer} from './render.js';
+const el=id=>document.getElementById(id);
+let sortie=0,s=dispatch(),mode='menu',cockpit=false,previous='fly',audio=null,tone=null,mute=true,best=0;
+try{best=Number(localStorage.getItem('morrow-best'))||0;}catch{}
+const names=['Full rescue sortie','Lake supply run','Runway qualification'];
+function panel(){
+  el('panel').hidden=mode==='fly';document.body.classList.toggle('hiddenHud',mode!=='fly');
+  const menu=mode==='menu',end=mode==='end',help=mode==='help';
+  el('eyebrow').textContent=menu?'FIELD OPERATIONS   /   MORROW BASIN':end?'AFTER FLIGHT REPORT':help?'KESTREL 04   /   PILOT HANDBOOK':'FLIGHT HOLD';
+  el('title').textContent=menu?'Skyward Rescue':end?s.result:help?'Flight controls':'Sortie paused';
+  el('description').textContent=menu?'A distress signal echoes across Glasswater Lake. Fly the narrows, drop a medical kit and bring your crew home. Choose your point of departure.':end?
+    'Sortie score '+s.score+'  ·  Best '+best+'\nFuel remaining '+Math.round(s.fuel)+'%  ·  Airframe '+Math.round(100-s.damage)+'%':help?
+    'S / ↓ pull up    ·    W / ↑ nose down\nA / D or ← / → bank    ·    Q / E yaw\nShift / Ctrl or + / − adjust throttle\nDrag to steer    ·    Scroll to adjust throttle\nSpace or double click releases supplies\nC camera    ·    P pause    ·    R dispatch again':'Your aircraft and mission clock are on hold.';
+  el('choices').replaceChildren();
+  if(menu)names.forEach((n,j)=>{const b=document.createElement('button');b.className='choice'+(j===sortie?' selected':'');b.textContent=n;b.onclick=()=>{sortie=j;s=dispatch(j);panel();};el('choices').append(b);});
+  el('launch').textContent=menu?'Launch sortie  ↗':end?'Return to dispatch':help?'Close handbook':'Resume flight';
 }
-
-function saveBest(value) {
-  try {
-    window.localStorage.setItem(BEST_KEY, String(value));
-  } catch {
-    // Storage can be off (private windows): the best score then lasts this visit only.
-  }
+function act(a){
+  if(a==='confirm'){
+    if(mode==='menu'){s=dispatch(sortie);mode='fly';}else if(mode==='end'){mode='menu';s=dispatch(sortie);}else if(mode==='help')mode=previous;else if(mode==='pause')mode='fly';
+  }else if(a==='camera')cockpit=!cockpit;
+  else if(a==='restart'){s=dispatch(sortie);mode='menu';}
+  else if(a==='pauseOnly' && mode==='fly')mode='pause';
+  else if(a==='pause'){if(mode==='fly')mode='pause';else if(mode==='pause')mode='fly';else if(mode==='help')mode=previous;}
+  else if(a==='help'){if(mode==='help')mode=previous;else{previous=mode;mode='help';}}
+  else if(a==='sound'){
+    if(!audio){audio=new AudioContext();tone=audio.createOscillator();tone.type='sawtooth';const filter=audio.createBiquadFilter();filter.frequency.value=210;
+      const gain=audio.createGain();gain.gain.value=.036;tone.connect(filter).connect(gain).connect(audio.destination);tone.start();}
+    mute=!mute;if(mute)audio.suspend();else audio.resume();
+  }else if(mode==='fly' && (a==='more'||a==='less'))s.throttle=clamp(s.throttle+(a==='more'?.04:-.04),0,1);
+  el('cam').textContent=cockpit?'C · Chase':'C · Cockpit';el('sound').textContent=mute?'M · Audio off':'M · Audio on';
+  document.body.classList.toggle('inside',cockpit);panel();
 }
-
-function runShot(name) {
-  const scene = stageShot(name, world);
-  let painted = 0;
-  function paint() {
-    renderer.draw(world.state, scene.screen, scene.best);
-    painted += 1;
-    if (painted < 2) requestAnimationFrame(paint);
-    else window.__shotReady = true;
-  }
-  requestAnimationFrame(paint);
+for(const [id,a] of Object.entries({launch:'confirm',cam:'camera',help:'help',pause:'pause',sound:'sound'}))el(id).onclick=()=>act(a);
+const read=flightControls(el('scene'),act);
+let render;
+try{render=basinRenderer(el('scene'));}catch(e){el('title').textContent='Flight deck offline';el('description').textContent=e.message;throw e;}
+const gauges=flightInstruments(el('gauges'));
+function hud(){if(cockpit)gauges(s);
+  const g=legs[s.leg],hdg=Math.round(s.heading*180/Math.PI+3600)%360;
+  el('heading').textContent=String((hdg+360)%360||360).padStart(3,'0')+'°';
+  el('leg').textContent='RESCUE   /   '+String(s.leg+1).padStart(2,'0')+' OF 04';el('objective').textContent=g.name;el('guide').textContent=g.brief;
+  [...document.querySelectorAll('.route i')].forEach((n,i)=>n.className=i===s.leg?'active':i<s.leg&&i>=s.start?'done':'');
+  const bearing=Math.atan2(g.x-s.x,g.z-s.z)-s.heading;
+  el('area').textContent=g.area;el('range').textContent=(Math.hypot(s.x-g.x,s.z-g.z)/1000).toFixed(2)+' KM  '+(Math.cos(bearing)<0?'TURN BACK':Math.sin(bearing)>.1?'↗':Math.sin(bearing)<-.1?'↖':'↑');
+  el('speed').textContent=Math.round(s.speed*1.944);el('alt').textContent=Math.round(s.y*3.281);el('power').textContent=Math.round(s.throttle*100);
+  el('fuel').textContent=Math.ceil(s.fuel)+'%';el('hull').textContent=Math.round(100-s.damage)+'%';el('score').textContent=String(s.score).padStart(5,'0')+' PTS';
+  el('notice').textContent=mode==='fly'?(s.noticeTime?s.notice:s.speed<35?'STALL · Increase power':s.leg===1&&Math.hypot(s.x-g.x,s.z-g.z,s.y-g.y)<g.radius?'DROP NOW · Space':''):'';
 }
-
-function runGame() {
-  const input = createInput(canvas);
-  let screen = SCREEN_TITLE;
-  let best = readBest();
-  let accumulator = 0;
-  let last = performance.now();
-
-  // Screen readers (and anyone watching the page's text) hear the screen changes and each hit.
-  function announce(message) {
-    status.textContent = message;
-  }
-
-  function startGame() {
-    world.reset();
-    accumulator = 0;
-    screen = SCREEN_PLAY;
-    announce(`Playing. ${LIVES} lives.`);
-  }
-
-  function endGame() {
-    screen = SCREEN_OVER;
-    if (world.state.score > best) {
-      best = world.state.score;
-      saveBest(best);
-    }
-    announce(`Game over. Score ${world.state.score}. Best ${best}.`);
-  }
-
-  function handleActions() {
-    const actions = input.takeActions();
-    if (actions & ACTION_CONFIRM && (screen === SCREEN_TITLE || screen === SCREEN_OVER)) startGame();
-    else if (actions & ACTION_PAUSE && screen === SCREEN_PLAY) {
-      screen = SCREEN_PAUSED;
-      announce('Paused.');
-    } else if (actions & (ACTION_PAUSE | ACTION_CONFIRM) && screen === SCREEN_PAUSED) {
-      screen = SCREEN_PLAY;
-      announce('Playing.');
-    }
-  }
-
-  function step() {
-    if (screen === SCREEN_TITLE) {
-      world.step(STEP, 0, true);
-      return;
-    }
-    const events = world.step(STEP, input.direction(), false);
-    if (events & EVENT_OVER) endGame();
-    else if (events & EVENT_HIT) announce(world.state.lives === 1 ? 'Hit. 1 life left.' : `Hit. ${world.state.lives} lives left.`);
-  }
-
-  function frame(now) {
-    requestAnimationFrame(frame);
-    accumulator += Math.min((now - last) / 1000, MAX_FRAME);
-    last = now;
-    handleActions();
-    if (screen === SCREEN_TITLE || screen === SCREEN_PLAY) {
-      while (accumulator >= STEP && (screen === SCREEN_TITLE || screen === SCREEN_PLAY)) {
-        step();
-        accumulator -= STEP;
-      }
-    } else {
-      accumulator = 0;
-    }
-    renderer.draw(world.state, screen, best);
-  }
-
-  // Leaving the tab pauses a running game rather than letting blocks fall unseen.
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden && screen === SCREEN_PLAY) {
-      screen = SCREEN_PAUSED;
-      announce('Paused.');
-    }
-  });
-
-  announce('Block Dodger. Press Space or click to start.');
-  requestAnimationFrame(frame);
+panel();let last=performance.now(),acc=0,nextHud=0;
+function frame(now){
+  const dt=Math.min(.15,(now-last)/1000);last=now;
+  if(mode==='fly'){
+    acc+=dt;
+    while(acc>=1/60 && !s.result){advance(s,read(),1/60);acc-=1/60;}
+    if(s.result){mode='end';best=Math.max(best,s.score);try{localStorage.setItem('morrow-best',best);}catch{}panel();}
+  }else acc=0;
+  if(tone&&!mute)tone.frequency.setTargetAtTime(mode==='fly'?32+s.throttle*42:25,audio.currentTime,.2);
+  render(s,cockpit);if(now>=nextHud){hud();nextHud=now+80;}requestAnimationFrame(frame);
 }
+requestAnimationFrame(frame);
 
-if (shot) runShot(shot);
-else runGame();

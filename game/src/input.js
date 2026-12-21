@@ -1,53 +1,22 @@
-// Keyboard and pointer input. Held keys give a steering direction; one-shot presses (start or
-// restart, pause) are queued as bit flags and taken once by the loop, so a press between two
-// frames is never lost and never counted twice.
-
-export const ACTION_CONFIRM = 1;
-export const ACTION_PAUSE = 2;
-
-const LEFT = new Set(['ArrowLeft', 'KeyA']);
-const RIGHT = new Set(['ArrowRight', 'KeyD']);
-const CONFIRM = new Set(['Space', 'Enter']);
-const PAUSE = new Set(['KeyP', 'Escape']);
-
-export function createInput(target) {
-  let left = false;
-  let right = false;
-  let actions = 0;
-
-  window.addEventListener('keydown', (event) => {
-    if (LEFT.has(event.code)) left = true;
-    else if (RIGHT.has(event.code)) right = true;
-    else if (CONFIRM.has(event.code)) {
-      if (!event.repeat) actions |= ACTION_CONFIRM;
-    } else if (PAUSE.has(event.code)) {
-      if (!event.repeat) actions |= ACTION_PAUSE;
-    } else return;
-    event.preventDefault();
+export function flightControls(canvas,action){
+  const held=new Set();let stick=null,release=false;
+  const clear=()=>{held.clear();stick=null;release=false;};
+  window.addEventListener('blur',()=>{clear();action('pauseOnly');});
+  const commands={KeyC:'camera',KeyP:'pause',Escape:'pause',KeyR:'restart',Enter:'confirm',KeyH:'help',KeyM:'sound'};
+  window.addEventListener('keydown',e=>{
+    if(commands[e.code] || /^(Arrow|Space)/.test(e.code))e.preventDefault();
+    held.add(e.code);if(!e.repeat){if(e.code==='Space')release=true;if(commands[e.code])action(commands[e.code]);}
   });
-  window.addEventListener('keyup', (event) => {
-    if (LEFT.has(event.code)) left = false;
-    else if (RIGHT.has(event.code)) right = false;
-  });
-  // A key released while the tab is hidden never sends keyup: let go of everything on blur.
-  window.addEventListener('blur', () => {
-    left = false;
-    right = false;
-  });
-  target.addEventListener('pointerdown', () => {
-    actions |= ACTION_CONFIRM;
-  });
-
-  return {
-    /** -1 for left, 1 for right, 0 for neither or both. */
-    direction() {
-      return (right ? 1 : 0) - (left ? 1 : 0);
-    },
-    /** The one-shot presses since the last call, as ACTION_* flags. */
-    takeActions() {
-      const taken = actions;
-      actions = 0;
-      return taken;
-    },
-  };
+  window.addEventListener('keyup',e=>held.delete(e.code));
+  canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);stick={x:e.clientX,y:e.clientY,roll:0,pitch:0};});
+  canvas.addEventListener('pointermove',e=>{if(stick){stick.roll=(e.clientX-stick.x)/95;stick.pitch=(e.clientY-stick.y)/80;}});
+  canvas.addEventListener('lostpointercapture',()=>stick=null);
+  canvas.addEventListener('wheel',e=>{e.preventDefault();action(e.deltaY<0?'more':'less');},{passive:false});
+  canvas.addEventListener('dblclick',()=>{release=true;});
+  const any=(...codes)=>Number(codes.some(c=>held.has(c)));
+  const bound=v=>Math.max(-1,Math.min(1,v));
+  return ()=>{const i={roll:bound(any('KeyD','ArrowRight')-any('KeyA','ArrowLeft')+(stick?.roll||0)),
+    pitch:bound(any('ArrowDown','KeyS')-any('ArrowUp','KeyW')+(stick?.pitch||0)),
+    power:any('ShiftLeft','ShiftRight','Equal')-any('ControlLeft','ControlRight','Minus'),
+    yaw:any('KeyE')-any('KeyQ'),release};release=false;return i;};
 }
