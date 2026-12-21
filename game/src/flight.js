@@ -39,7 +39,7 @@ export function advance(s,i,dt){
     const runway=Math.abs(s.x)<strip.width/2 && s.z>=strip.start && s.z<=strip.end;
     const aligned=Math.cos(s.heading)>.96;
     if(runway && s.leg===3 && aligned && s.speed<45 && s.vertical>-4 && Math.abs(s.bank)<.15){
-      s.y=floor;s.result='Crew recovered';s.score+=Math.round(1000+s.fuel+100-s.damage+50*(4+s.vertical));return;
+      s.y=floor;s.touchdownSpeed=s.speed;s.touchdownSink=-s.vertical;s.result='Crew recovered';s.score+=Math.round(1000+s.fuel+100-s.damage+50*(4+s.vertical));return;
     }
     if(s.vertical < -8 || s.speed>65 || s.damage>65 || floor<39){s.damage=100;s.result=runway?'Hard landing':floor<39?'Ditched in lake':'Terrain impact';return;}
     s.damage+=35;s.y=floor+3;s.vertical=4;s.pitch=.09;message(s,'Airframe struck terrain');

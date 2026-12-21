@@ -12,7 +12,7 @@ function panel(){
   el('eyebrow').textContent=menu?'FIELD OPERATIONS   /   MORROW BASIN':end?'AFTER FLIGHT REPORT':help?'KESTREL 04   /   PILOT HANDBOOK':'FLIGHT HOLD';
   el('title').textContent=menu?'Skyward Rescue':end?s.result:help?'Flight controls':'Sortie paused';
   el('description').textContent=menu?'A distress signal echoes across Glasswater Lake. Fly the narrows, drop a medical kit and bring your crew home. Choose your point of departure.':end?
-    'Sortie score '+s.score+'  ·  Best '+best+'\nFuel remaining '+Math.round(s.fuel)+'%  ·  Airframe '+Math.round(100-s.damage)+'%':help?
+    (s.result==='Crew recovered'?'Touchdown '+Math.round(s.touchdownSpeed*1.944)+' kt · '+s.touchdownSink.toFixed(1)+' m/s sink\n':'')+'Sortie score '+s.score+'  ·  Best '+best+'\nFuel remaining '+Math.round(s.fuel)+'%  ·  Airframe '+Math.round(100-s.damage)+'%':help?
     'S / ↓ pull up    ·    W / ↑ nose down\nA / D or ← / → bank    ·    Q / E yaw\nShift / Ctrl or + / − adjust throttle\nDrag to steer    ·    Scroll to adjust throttle\nSpace or double click releases supplies\nC camera    ·    P pause    ·    R dispatch again':'Your aircraft and mission clock are on hold.';
   el('choices').replaceChildren();
   if(menu)names.forEach((n,j)=>{const b=document.createElement('button');b.className='choice'+(j===sortie?' selected':'');b.textContent=n;b.onclick=()=>{sortie=j;s=dispatch(j);panel();};el('choices').append(b);});
