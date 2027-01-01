@@ -24,3 +24,7 @@ The runway threshold is at 177 ft above sea level. On final, reduce throttle ear
 Run `MAKEFUN_OUTPUT_DIR=../out node main.ts` from the repository to build the competition dossier.
 
 Wind shifts through the valley. The X-WIND instrument shows the direction and strength of lateral drift relative to the aircraft. Use rudder and bank to stay on the runway centerline. Landing grades A–D reward a gentle sink rate, centered touchdown, level wings, low lateral drift and an airspeed near 76 kt.
+
+## Regression tests
+
+Run `node --test tests/flight.test.mjs` with Node 22.18 or later to check the simulation without WebGL. The suite covers dispatch points, deterministic wind and state updates, mission progression, supply-release gating, safe and hard landings, and terminal state. The tests do not exercise rendering or browser input.
